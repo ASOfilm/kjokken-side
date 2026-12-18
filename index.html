@@ -183,14 +183,14 @@
     .hero-shade {
       position: absolute; inset: 0; pointer-events: none;
       background:
-        radial-gradient(120% 80% at 50% 40%, transparent 0%, rgba(12, 9, 6, .35) 70%, rgba(12, 9, 6, .75) 100%),
-        linear-gradient(180deg, rgba(12, 9, 6, .45) 0%, rgba(12, 9, 6, .1) 35%, rgba(12, 9, 6, .4) 70%, var(--bg) 100%),
+        radial-gradient(120% 80% at 50% 40%, transparent 0%, rgba(12, 9, 6, .25) 70%, rgba(12, 9, 6, .65) 100%),
+        linear-gradient(180deg, rgba(12, 9, 6, .4) 0%, rgba(12, 9, 6, .05) 35%, rgba(12, 9, 6, .35) 70%, var(--bg) 100%),
         linear-gradient(90deg, rgba(40, 24, 8, .3), rgba(40, 24, 8, 0));
       mix-blend-mode: normal;
     }
     .hero-tint {
       position: absolute; inset: 0; pointer-events: none;
-      background: #6b4a1f; mix-blend-mode: multiply; opacity: .2;
+      background: #6b4a1f; mix-blend-mode: multiply; opacity: .15;
     }
     .hero-content {
       position: relative; z-index: 2;
@@ -563,6 +563,8 @@
           fetchpriority="high">
         <img-auto-parallax
           src="kjokken.jpg"
+          src-depth="kjokken.depth.png"
+          strength="0.05"
           alt=""
           aria-hidden="true"
           trigger="hover gyro"
