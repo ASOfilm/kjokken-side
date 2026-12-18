@@ -160,17 +160,21 @@
     }
     .hero-media {
       position: absolute; inset: -3%;
-      /* Fallback if the parallax script cannot load */
-      background: url("kjokken.jpg") 45% 50% / cover no-repeat;
+      animation: heroIn 2.4s var(--ease) both;
     }
-    .hero-media img-auto-parallax,
-    .hero-media img-auto-parallax img {
+    /* The plain photo is always there; the 3D layer sits on top of it */
+    .hero-photo,
+    .hero-media img-auto-parallax {
+      position: absolute; inset: 0;
       display: block; width: 100%; height: 100%;
       object-fit: cover; object-position: 45% 50%;
     }
     .hero-media img-auto-parallax {
-      animation: heroIn 2.4s var(--ease) both;
+      opacity: 0;
+      transition: opacity 1s var(--ease);
     }
+    .hero.is-3d .hero-media img-auto-parallax { opacity: 1; }
+    .hero.is-static .hero-media img-auto-parallax { display: none; }
     @keyframes heroIn {
       from { opacity: 0; transform: scale(1.08); filter: brightness(.4); }
       to   { opacity: 1; transform: scale(1);    filter: brightness(1); }
@@ -179,14 +183,14 @@
     .hero-shade {
       position: absolute; inset: 0; pointer-events: none;
       background:
-        radial-gradient(120% 80% at 50% 40%, transparent 0%, rgba(12, 9, 6, .55) 70%, rgba(12, 9, 6, .9) 100%),
-        linear-gradient(180deg, rgba(12, 9, 6, .55) 0%, rgba(12, 9, 6, .25) 35%, rgba(12, 9, 6, .55) 70%, var(--bg) 100%),
-        linear-gradient(90deg, rgba(40, 24, 8, .35), rgba(40, 24, 8, 0));
+        radial-gradient(120% 80% at 50% 40%, transparent 0%, rgba(12, 9, 6, .35) 70%, rgba(12, 9, 6, .75) 100%),
+        linear-gradient(180deg, rgba(12, 9, 6, .45) 0%, rgba(12, 9, 6, .1) 35%, rgba(12, 9, 6, .4) 70%, var(--bg) 100%),
+        linear-gradient(90deg, rgba(40, 24, 8, .3), rgba(40, 24, 8, 0));
       mix-blend-mode: normal;
     }
     .hero-tint {
       position: absolute; inset: 0; pointer-events: none;
-      background: #6b4a1f; mix-blend-mode: multiply; opacity: .35;
+      background: #6b4a1f; mix-blend-mode: multiply; opacity: .2;
     }
     .hero-content {
       position: relative; z-index: 2;
@@ -554,9 +558,13 @@
     <!-- ============ HERO ============ -->
     <section class="hero" aria-label="Velkommen">
       <div class="hero-media">
+        <img class="hero-photo" src="kjokken.jpg"
+          alt="Lyst, moderne kjøkken med eikefronter, kjøkkenøy og mørk benkeplate"
+          fetchpriority="high">
         <img-auto-parallax
           src="kjokken.jpg"
-          alt="Lyst, moderne kjøkken med eikefronter, kjøkkenøy og mørk benkeplate"
+          alt=""
+          aria-hidden="true"
           trigger="hover gyro"
           trigger-hover-target="document"
           fetchpriority="high"
@@ -839,12 +847,6 @@
     const isTouch = matchMedia('(hover: none) and (pointer: coarse)').matches;
     if (isTouch) hintText.textContent = 'Vipp mobilen';
 
-    // Hide the hint if the browser can't run the 3D effect
-    const plx = document.querySelector('img-auto-parallax');
-    const syncState = () => { hint.hidden = plx.dataset.state === 'unsupported'; };
-    new MutationObserver(syncState).observe(plx, { attributes: true, attributeFilter: ['data-state'] });
-    syncState();
-
     try {
       const api = await import('https://cdn.jsdelivr.net/npm/img-auto-parallax-cdn/dist/index.mjs');
       const update = (state) => {
@@ -872,6 +874,31 @@
   </script>
 
   <script>
+    // ---------- 3D hero: show it only once it actually works ----------
+    // The plain <img> is always visible underneath. The 3D layer fades in
+    // when it reports "ready"; if it isn't ready within 3 s, or reports
+    // "unsupported"/"error", it is hidden and only the photo remains.
+    (() => {
+      const heroEl = document.querySelector('.hero');
+      const plx = heroEl.querySelector('img-auto-parallax');
+      const hintEl = document.getElementById('gyroHint');
+      let timer;
+      const setMode = (mode) => {
+        heroEl.classList.toggle('is-3d', mode === '3d');
+        heroEl.classList.toggle('is-static', mode === 'static');
+        hintEl.hidden = mode !== '3d';
+      };
+      const sync = () => {
+        const state = plx.dataset.state;
+        if (state === 'ready') { clearTimeout(timer); setMode('3d'); }
+        else if (state === 'unsupported' || state === 'error') { clearTimeout(timer); setMode('static'); }
+      };
+      setMode('pending');
+      timer = setTimeout(() => { if (plx.dataset.state !== 'ready') setMode('static'); }, 3000);
+      new MutationObserver(sync).observe(plx, { attributes: true, attributeFilter: ['data-state'] });
+      sync();
+    })();
+
     // ---------- Header & mobile CTA on scroll ----------
     const header = document.querySelector('.site-header');
     const cta = document.getElementById('mobileCta');
