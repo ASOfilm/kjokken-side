@@ -474,6 +474,17 @@
     .form-success h3 { font-size: 2.2rem; margin-bottom: .75rem; }
     .form-success p { color: var(--muted); margin: 0; }
     .form.sent > :not(.form-success) { display: none; }
+    .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+    .form-error {
+      grid-column: 1 / -1; margin: 0;
+      padding: .9rem 1.1rem; font-size: .9rem;
+      color: #f0c4b4; background: rgba(201, 118, 91, .12);
+      border-left: 2px solid #c9765b;
+    }
+    .form-error[hidden] { display: none; }
+    .btn[aria-busy="true"] { pointer-events: none; opacity: .75; }
+    .btn[aria-busy="true"] svg { animation: nudge 1s var(--ease) infinite; }
+    @keyframes nudge { 50% { transform: translateX(6px); } }
     .form.sent .form-success { display: block; animation: fadeUp .9s var(--ease) both; }
     @media (max-width: 860px) {
       .contact-grid { grid-template-columns: 1fr; }
@@ -745,7 +756,17 @@
           </ul>
         </div>
 
-        <form class="form reveal" style="--i:2" id="contactForm" novalidate>
+        <!--
+          SKJEMA: Lag et gratis skjema på https://formspree.io, og lim inn
+          skjema-ID-en (f.eks. "xyzabcde" fra formspree.io/f/xyzabcde) i
+          data-formspree under. Mottakeradressen settes hos Formspree.
+          Står den tom, åpnes brukerens e-postprogram med utfylt melding i stedet.
+        -->
+        <form class="form reveal" style="--i:2" id="contactForm" novalidate
+              data-formspree=""
+              data-fallback-email="post@eikogmessing.no">
+          <input type="hidden" name="_subject" value="Ny forespørsel om befaring">
+          <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" aria-hidden="true" class="hp">
           <div class="field">
             <label for="navn">Navn</label>
             <input id="navn" name="navn" type="text" autocomplete="name" placeholder="Ola Nordmann" required>
@@ -756,7 +777,7 @@
           </div>
           <div class="field full">
             <label for="epost">E-post</label>
-            <input id="epost" name="epost" type="email" autocomplete="email" inputmode="email" placeholder="ola@eksempel.no" required>
+            <input id="epost" name="email" type="email" autocomplete="email" inputmode="email" placeholder="ola@eksempel.no" required>
           </div>
           <div class="field">
             <label for="tjeneste">Jeg er interessert i</label>
@@ -783,6 +804,8 @@
             Send forespørsel
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </button>
+
+          <p class="form-error" id="formError" role="alert" hidden></p>
 
           <div class="form-success" role="status" aria-live="polite">
             <div class="check"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></div>
@@ -898,18 +921,72 @@
     }, { threshold: 0.6 });
     document.querySelectorAll('[data-count]').forEach(el => countIO.observe(el));
 
-    // ---------- Contact form (front-end only) ----------
+    // ---------- Contact form ----------
     const form = document.getElementById('contactForm');
-    form.addEventListener('submit', (e) => {
+    const formError = document.getElementById('formError');
+    const submitBtn = form.querySelector('button[type=submit]');
+    const btnLabel = submitBtn.firstChild.textContent;
+
+    const showSuccess = () => {
+      const first = form.navn.value.trim().split(/\s+/)[0];
+      if (first) document.getElementById('successName').textContent = first;
+      form.classList.add('sent');
+    };
+    const showError = (msg) => { formError.textContent = msg; formError.hidden = false; };
+    const setBusy = (busy) => {
+      submitBtn.setAttribute('aria-busy', busy);
+      submitBtn.firstChild.textContent = busy ? 'Sender … ' : btnLabel;
+    };
+
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      formError.hidden = true;
       if (!form.checkValidity()) {
         form.reportValidity();
         return;
       }
-      const first = form.navn.value.trim().split(/\s+/)[0];
-      if (first) document.getElementById('successName').textContent = first;
-      form.classList.add('sent');
-      // TODO: koble skjemaet til e-post / CRM (f.eks. Formspree eller egen backend)
+      if (form._gotcha.value) return; // spam-bot
+
+      const id = form.dataset.formspree.trim();
+
+      // Ingen Formspree-ID ennå: åpne e-postprogrammet med utfylt melding
+      if (!id) {
+        const f = form.elements;
+        const body = [
+          `Navn: ${f.navn.value}`,
+          `Telefon: ${f.telefon.value}`,
+          `E-post: ${f.email.value}`,
+          `Interessert i: ${f.tjeneste.value}`,
+          `Postnummer: ${f.postnr.value}`,
+          '', f.melding.value
+        ].join('\n');
+        location.href = `mailto:${form.dataset.fallbackEmail}?subject=${encodeURIComponent(f._subject.value)}&body=${encodeURIComponent(body)}`;
+        showSuccess();
+        return;
+      }
+
+      setBusy(true);
+      try {
+        const res = await fetch(`https://formspree.io/f/${encodeURIComponent(id)}`, {
+          method: 'POST',
+          body: new FormData(form),
+          headers: { Accept: 'application/json' }
+        });
+        if (res.ok) {
+          showSuccess();
+          form.reset();
+        } else {
+          const data = await res.json().catch(() => ({}));
+          const detail = data.errors?.map(er => er.message).join(' ');
+          showError(detail
+            ? `Kunne ikke sende: ${detail}`
+            : 'Noe gikk galt. Prøv igjen, eller ring oss på 22 00 00 00.');
+        }
+      } catch {
+        showError('Fikk ikke kontakt med serveren. Sjekk nettforbindelsen og prøv igjen.');
+      } finally {
+        setBusy(false);
+      }
     });
 
     document.getElementById('year').textContent = new Date().getFullYear();
